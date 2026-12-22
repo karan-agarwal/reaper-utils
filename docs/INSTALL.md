@@ -84,9 +84,11 @@ Select exactly one target track, then run one of these actions:
 - **outlaw: Split selected track at low-energy points** analyzes the selected track's audio.
 - **outlaw: Split selected track using reference track audio** asks for a reference track number and analyzes that track instead.
 
-Each run prompts for a comma-separated repeating interval pattern in seconds, defaulting to `4,2` (four seconds, then two seconds, repeating). Decimal intervals are accepted; each must be from 0.1 to 86,400 seconds. The cadence is anchored at the earliest item on the selected target track. Each proposed split is nudged to the lowest 40 ms RMS window across the source track's channels, within 0.5 seconds of its nominal time. The reference-track action uses the chosen reference waveform to determine the same split times, including when applying splits across multiple tracks. A run is limited to 10,000 proposed split points.
+One form collects the repeating interval pattern and split scope; the reference-track action includes a reference track number in the same form. Enter comma-separated intervals such as `4,2` (repeats as 4,2,4,2); leaving the interval field blank uses `4,2`. Decimal intervals are accepted; each must be from 0.1 to 86,400 seconds. Enter `yes` or `no` for applying splits across all tracks (default `no`); `y`/`n` and `1`/`0` are also accepted. Reference track numbers are 1-based in project track order.
 
-Each action asks for a scope flag: enter `0` to split items on the selected target track only (default), or `1` to apply those same project-time split positions to items on every project track. Items are split only where a split position falls inside them; no blank items are created. All edits from one run are grouped into a single undo step. This feature uses REAPER's built-in audio accessor and does not require `config.json`, FFmpeg, or other external tools.
+The cadence is anchored at the earliest item on the selected target track. Each proposed split is nudged to the lowest 40 ms RMS window across the source track's channels, within 0.5 seconds of its nominal time. The reference-track action uses the chosen reference waveform to determine the same split times, including when applying splits across multiple tracks. A run is limited to 10,000 proposed split points. At completion, the action reports the number of splits added.
+
+Items are split only where a split position falls inside them; no blank items are created. All edits from one run are grouped into a single undo step. This feature uses REAPER's built-in audio accessor and does not require `config.json`, FFmpeg, or other external tools.
 
 ## Large WAV handling
 

@@ -105,7 +105,7 @@ See [docs/INSTALL.md](docs/INSTALL.md) for detailed setup.
 
 For video alignment, see [docs/VIDEO_SYNC.md](docs/VIDEO_SYNC.md).
 
-For audio-aware splitting, select one target track and run either **outlaw: Split selected track at low-energy points** or **outlaw: Split selected track using reference track audio**. Each run lets you enter a comma-separated repeating interval pattern (default `4,2` seconds), then choose selected-track-only (`0`) or all-tracks (`1`) scope; the reference-track action also asks for the source track number. Details are in [docs/INSTALL.md](docs/INSTALL.md).
+For audio-aware splitting, select one target track and run either **outlaw: Split selected track at low-energy points** or **outlaw: Split selected track using reference track audio**. One form collects the comma-separated repeating interval pattern (default `4,2` seconds) and whether to apply splits to all tracks (`yes`/`no`); the reference-track action also includes the source track number. Each action reports how many splits it added. Details are in [docs/INSTALL.md](docs/INSTALL.md).
 
 ## How transcript items are created
 

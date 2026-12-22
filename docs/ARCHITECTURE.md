@@ -119,7 +119,7 @@ Project positions on each reference segment preserve the timeline, including gap
 
 Both split actions use `CreateTrackAudioAccessor` and `GetAudioAccessorSamples` to read the waveform locally, without Python or external dependencies. Each run accepts a comma-separated repeating interval pattern in seconds (default `4,2`), anchored at the earliest item on the selected target track. For each nominal point, the script compares 40 ms RMS windows across the source track's channels at 10 ms increments within ±0.5 seconds, then selects the lowest-energy candidate (ties prefer the nominal point).
 
-The regular action analyzes the selected target track. The reference action asks for a separate source track number; its waveform determines split timestamps, which are still anchored to the target track's earliest item. A per-run `0`/`1` scope flag defaults to the selected track (`0`); `1` applies the same project-time positions to every track's media items. Only items containing a split timestamp are split, and one run is one undo step.
+One `GetUserInputs` form collects the interval pattern and all-tracks yes/no flag; the reference action adds the 1-based reference track number in that same form. The regular action analyzes the selected target track. The reference action uses the chosen reference waveform to determine split timestamps, which are still anchored to the target track's earliest item. Only items containing a split timestamp are split. The action reports the number of successful splits and groups one run in one undo step.
 
 ## Transcript timeline alignment
 

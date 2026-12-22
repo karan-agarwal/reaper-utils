@@ -38,52 +38,6 @@ local function track_has_audio_items(track)
   return false
 end
 
-local function track_label(track)
-  local _, name = reaper.GetTrackName(track, "")
-  local number = math.floor(reaper.GetMediaTrackInfo_Value(track, "IP_TRACKNUMBER"))
-  return string.format("%d: %s", number, name ~= "" and name or "(unnamed)")
-end
-
-local function choose_reference_track(target_track)
-  local lines = {}
-  for index = 0, reaper.CountTracks(0) - 1 do
-    local track = reaper.GetTrack(0, index)
-    table.insert(lines, track_label(track))
-  end
-
-  reaper.ShowMessageBox(
-    "Choose the reference audio track by its number.\n\n" .. table.concat(lines, "\n"),
-    "outlaw: Reference track",
-    0
-  )
-
-  local accepted, input = reaper.GetUserInputs(
-    "outlaw: Reference track",
-    1,
-    "Reference track number:",
-    ""
-  )
-  if not accepted then
-    return nil
-  end
-
-  local number = tonumber(input)
-  if not number or number % 1 ~= 0 or number < 1 or number > reaper.CountTracks(0) then
-    return nil, "Enter a valid reference track number."
-  end
-
-  local reference_track = reaper.GetTrack(0, number - 1)
-  if reference_track == target_track then
-    return nil, "The reference track must be different from the selected target track."
-  end
-
-  if reaper.CountTrackMediaItems(reference_track) == 0 or not track_has_audio_items(reference_track) then
-    return nil, "The selected reference track must contain at least one audio media item."
-  end
-
-  return reference_track
-end
-
 local function get_item_bounds(track)
   local items = {}
   local earliest
@@ -122,37 +76,24 @@ local function get_project_item_bounds()
   return items, latest
 end
 
-local function choose_all_tracks_mode()
-  local accepted, input = reaper.GetUserInputs(
-    "outlaw: Split scope",
-    1,
-    "Apply to all tracks? 0=selected only / 1=all:",
-    "0"
-  )
-  if not accepted then
-    return nil
+local function split_fields(input)
+  local fields = {}
+  local start_index = 1
+  while true do
+    local comma = input:find(",", start_index, true)
+    fields[#fields + 1] = input:sub(start_index, comma and comma - 1 or #input)
+    if not comma then
+      break
+    end
+    start_index = comma + 1
   end
-
-  input = input:match("^%s*(.-)%s*$")
-  if input == "" or input == "0" then
-    return false
-  end
-  if input == "1" then
-    return true
-  end
-
-  return nil, "Enter 0 to split the selected track only, or 1 to split all tracks."
+  return fields
 end
 
-local function choose_intervals()
-  local accepted, input = reaper.GetUserInputs(
-    "outlaw: Split intervals",
-    1,
-    "Repeating intervals in seconds:",
-    "4,2"
-  )
-  if not accepted then
-    return nil
+local function parse_intervals(input)
+  input = input:match("^%s*(.-)%s*$")
+  if input == "" then
+    return { 4, 2 }
   end
 
   local intervals = {}
@@ -179,6 +120,90 @@ local function choose_intervals()
   end
 
   return intervals
+end
+
+local function default_reference_track_number(target_track)
+  for index = 0, reaper.CountTracks(0) - 1 do
+    local track = reaper.GetTrack(0, index)
+    if track ~= target_track and track_has_audio_items(track) then
+      return math.floor(reaper.GetMediaTrackInfo_Value(track, "IP_TRACKNUMBER"))
+    end
+  end
+  return ""
+end
+
+local function parse_all_tracks_flag(value)
+  value = (value or ""):match("^%s*(.-)%s*$"):lower()
+  if value == "" or value == "no" or value == "n" or value == "0" then
+    return false
+  end
+  if value == "yes" or value == "y" or value == "1" then
+    return true
+  end
+  return nil
+end
+
+local function collect_run_options(use_reference_track, target_track)
+  local field_count = use_reference_track and 3 or 2
+  local captions = "Intervals seconds (comma-separated; blank=4 and 2),Apply to all tracks? yes/no"
+  local defaults = ",no"
+  if use_reference_track then
+    captions = captions .. ",Reference track number (1-based project order)"
+    defaults = defaults .. "," .. tostring(default_reference_track_number(target_track))
+  end
+
+  local accepted, input = reaper.GetUserInputs(
+    "outlaw: Add track splits",
+    field_count,
+    captions,
+    defaults
+  )
+  if not accepted then
+    return nil
+  end
+
+  local fields = split_fields(input)
+  local option_count = use_reference_track and 2 or 1
+  if #fields <= option_count then
+    return nil, "Complete the interval and split-scope fields."
+  end
+
+  local interval_field_count = #fields - option_count
+  local intervals, interval_error = parse_intervals(
+    table.concat(fields, ",", 1, interval_field_count)
+  )
+  if not intervals then
+    return nil, interval_error
+  end
+
+  local apply_to_all_tracks = parse_all_tracks_flag(fields[interval_field_count + 1])
+  if apply_to_all_tracks == nil then
+    return nil, "Enter yes or no for whether to apply splits to all tracks."
+  end
+
+  local analysis_track = target_track
+  if use_reference_track then
+    local reference_value = fields[#fields]:match("^%s*(.-)%s*$")
+    local reference_number = tonumber(reference_value)
+    if not reference_number or reference_number % 1 ~= 0
+      or reference_number < 1 or reference_number > reaper.CountTracks(0) then
+      return nil, "Enter a valid reference track number in project track order."
+    end
+
+    analysis_track = reaper.GetTrack(0, reference_number - 1)
+    if analysis_track == target_track then
+      return nil, "The reference track must be different from the selected target track."
+    end
+    if reaper.CountTrackMediaItems(analysis_track) == 0 or not track_has_audio_items(analysis_track) then
+      return nil, "The reference track must contain at least one audio media item."
+    end
+  end
+
+  return {
+    intervals = intervals,
+    apply_to_all_tracks = apply_to_all_tracks,
+    analysis_track = analysis_track,
+  }
 end
 
 local function get_nominal_split_positions(start_time, end_time, intervals)
@@ -292,34 +317,17 @@ function helpers.run(use_reference_track)
     return
   end
 
-  local intervals, interval_error = choose_intervals()
-  if not intervals then
-    if interval_error then
-      show_error(interval_error)
+  local options, options_error = collect_run_options(use_reference_track, target_track)
+  if not options then
+    if options_error then
+      show_error(options_error)
     end
     return
   end
 
-  local apply_to_all_tracks, scope_error = choose_all_tracks_mode()
-  if apply_to_all_tracks == nil then
-    if scope_error then
-      show_error(scope_error)
-    end
-    return
-  end
-
-  local analysis_track = target_track
-  if use_reference_track then
-    local reference_track, reference_error = choose_reference_track(target_track)
-    if not reference_track then
-      if reference_error then
-        show_error(reference_error)
-      end
-      return
-    end
-    analysis_track = reference_track
-  end
-
+  local intervals = options.intervals
+  local apply_to_all_tracks = options.apply_to_all_tracks
+  local analysis_track = options.analysis_track
   if not track_has_audio_items(analysis_track) then
     show_error("The waveform source track must contain at least one audio media item.")
     return
@@ -335,7 +343,7 @@ function helpers.run(use_reference_track)
     return
   end
   if #nominal_positions == 0 then
-    show_error("The selected time range is too short for the chosen interval pattern.")
+    show_error("0 splits added. The selected time range is too short for the chosen interval pattern.")
     return
   end
 
@@ -368,7 +376,7 @@ function helpers.run(use_reference_track)
   table.sort(split_positions)
   local plan = get_split_plan(target_items, split_positions)
   if #plan == 0 then
-    show_error("No split points fall inside the selected track or project media items.")
+    show_error("0 splits added. No split points fall inside the selected track or project media items.")
     return
   end
 
@@ -379,12 +387,14 @@ function helpers.run(use_reference_track)
   reaper.PreventUIRefresh(1)
 
   local split_error
+  local split_count = 0
   for _, item_plan in ipairs(plan) do
     for index = #item_plan.positions, 1, -1 do
       if not reaper.SplitMediaItem(item_plan.item, item_plan.positions[index]) then
         split_error = "REAPER could not split a media item at one of the analyzed positions."
         break
       end
+      split_count = split_count + 1
     end
     if split_error then
       break
@@ -396,7 +406,18 @@ function helpers.run(use_reference_track)
   reaper.Undo_EndBlock2(0, description, -1)
 
   if split_error then
-    show_error(split_error .. "\nAny splits already made are grouped in one undo step.")
+    show_error(string.format(
+      "%d split%s added before the error.\n%s\nAny edits are grouped in one undo step.",
+      split_count,
+      split_count == 1 and "" or "s",
+      split_error
+    ))
+  else
+    reaper.ShowMessageBox(
+      string.format("%d split%s added.", split_count, split_count == 1 and "" or "s"),
+      "outlaw: Add track splits",
+      0
+    )
   end
 end
 

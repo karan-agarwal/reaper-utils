@@ -2,10 +2,12 @@
 <index version="1" name="reaper-utils">
   <category name="reaper">
     <reapack name="outlaw_create_transcript_track.lua" type="script" desc="outlaw: Offline transcript, video-sync, and audio-splitting actions for REAPER">
-      <version name="1.0.4" author="Karan Agarwal" time="2026-12-22T18:21:13Z">
+      <version name="1.0.5" author="Karan Agarwal" time="2026-12-22T13:02:00Z">
         <changelog><![CDATA[
+- Split actions now collect run options in one form and report the number of splits added.
+- The all-tracks option accepts yes or no.
+- Split interval patterns can be chosen each run; the default is 4,2 seconds.
 - Added two audio-aware track-splitting actions with an optional all-tracks scope.
-- Split interval patterns can now be chosen each run; the default is 4,2 seconds.
 - Video sync now opens one multi-file picker; js_ReaScriptAPI is required.
 - Gaps between reference WAV items are treated as silence during alignment.
 - Synced and manual results remain on separate tracks; unused empty tracks are no longer created.
