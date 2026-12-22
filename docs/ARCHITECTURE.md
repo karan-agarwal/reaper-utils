@@ -9,6 +9,8 @@ The tool is split into two processes:
    - `outlaw_create_transcript_track_background.lua` writes a run manifest, launches `background_launcher.py` synchronously (exits in < 1 s), and returns immediately so REAPER stays responsive. The actual transcription runs fully detached.
    - `outlaw_import_transcript_track.lua` reads the latest run manifest and completed TSV outputs, then creates the `Transcript` track from those finished results.
    - `outlaw_sync_videos_to_audio.lua` collects all WAV items from a selected reference track, accepts video files via a file picker, and calls `sync_videos.py` to align each video's audio against the concatenated reference.
+   - `outlaw_split_track_at_low_points.lua` and `outlaw_split_track_using_reference_audio.lua` split target-track items on a 4/2-second cadence, nudging the cadence points toward low-energy waveform windows.
+   - `split_track_helpers.lua` contains the shared audio analysis and split logic for both split actions.
    - The blocking transcript script is still useful when you want live progress output in a console window.
 
 2. **Python workers**
@@ -112,6 +114,12 @@ Project positions on each reference segment preserve the timeline, including gap
 ### Video file picker
 
 `JS_Dialog_BrowseForOpenFiles` from [js_ReaScriptAPI](https://forum.cockos.com/showthread.php?t=212174) opens one native multi-file picker. The null-byte-separated result is parsed with an `is_absolute_path` guard that handles both Windows format (`dir\0file1\0file2`) and macOS/Linux SWELL format (full paths per entry). js_ReaScriptAPI is required; the action does not fall back to per-file dialogs or a text prompt.
+
+## Audio-aware track splitting
+
+Both split actions use `CreateTrackAudioAccessor` and `GetAudioAccessorSamples` to read the waveform locally, without Python or external dependencies. Each run accepts a comma-separated repeating interval pattern in seconds (default `4,2`), anchored at the earliest item on the selected target track. For each nominal point, the script compares 40 ms RMS windows across the source track's channels at 10 ms increments within ±0.5 seconds, then selects the lowest-energy candidate (ties prefer the nominal point).
+
+The regular action analyzes the selected target track. The reference action asks for a separate source track number; its waveform determines split timestamps, which are still anchored to the target track's earliest item. A per-run `0`/`1` scope flag defaults to the selected track (`0`); `1` applies the same project-time positions to every track's media items. Only items containing a split timestamp are split, and one run is one undo step.
 
 ## Transcript timeline alignment
 

@@ -3,6 +3,7 @@
 Create a transcript track inside a REAPER project from one or more selected WAV media items, using only local/offline tools.
 
 The repo also includes a second offline automation for syncing phone/camera video files to the selected reference audio track (one or more WAV items joined end-to-end).
+It also includes actions for splitting track items on a repeating interval pattern (default 4,2 seconds), nudged to low-energy points in the waveform.
 
 The workflow is intentionally simple and reliable:
 
@@ -37,6 +38,7 @@ Implemented:
 - **Background workflow** — `outlaw_create_transcript_track_background.lua` launches transcription jobs without freezing REAPER, and `outlaw_import_transcript_track.lua` builds the transcript track later from the completed results.
 - TSV output for robust ReaScript parsing.
 - JSON output for metadata and future tooling.
+- **Audio-aware track splits** — split a selected track using its own waveform or a separate reference track; optionally apply the same split times to all project tracks.
 
 Planned:
 
@@ -54,7 +56,10 @@ reaper-offline-transcript/
 │   ├── outlaw_create_transcript_track.lua
 │   ├── outlaw_create_transcript_track_background.lua
 │   ├── outlaw_import_transcript_track.lua
-│   └── outlaw_sync_videos_to_audio.lua
+│   ├── outlaw_sync_videos_to_audio.lua
+│   ├── outlaw_split_track_at_low_points.lua
+│   ├── outlaw_split_track_using_reference_audio.lua
+│   └── split_track_helpers.lua
 ├── worker/
 │   ├── offline_transcribe.py
 │   ├── background_launcher.py
@@ -83,9 +88,9 @@ No internet connection is required at runtime once tools and models are installe
 
 1. In REAPER, open **Extensions > ReaPack > Import repositories**.
 2. Add `https://github.com/karan-agarwal/reaper-utils/raw/main/index.xml`.
-3. Open **Extensions > ReaPack > Browse packages** and install the **outlaw_create_transcript_track.lua** package. It includes all four actions and their local Python workers.
-4. Run an `outlaw` action. If `config.json` is missing, it offers to copy an existing config or create one by asking for Python, FFmpeg, `whisper.cpp`, and the local model.
-5. In REAPER's Action List, search for "transcript" or "sync videos" and run the installed action.
+3. Open **Extensions > ReaPack > Browse packages** and install the **outlaw_create_transcript_track.lua** package. It includes all six actions and their local Python workers.
+4. Run a transcription or video-sync `outlaw` action. If `config.json` is missing, it offers to copy an existing config or create one by asking for Python, FFmpeg, `whisper.cpp`, and the local model. Split actions do not need this config.
+5. In REAPER's Action List, search for "outlaw" and run the installed action.
 
 ### Install manually
 
@@ -99,6 +104,8 @@ No internet connection is required at runtime once tools and models are installe
 See [docs/INSTALL.md](docs/INSTALL.md) for detailed setup.
 
 For video alignment, see [docs/VIDEO_SYNC.md](docs/VIDEO_SYNC.md).
+
+For audio-aware splitting, select one target track and run either **outlaw: Split selected track at low-energy points** or **outlaw: Split selected track using reference track audio**. Each run lets you enter a comma-separated repeating interval pattern (default `4,2` seconds), then choose selected-track-only (`0`) or all-tracks (`1`) scope; the reference-track action also asks for the source track number. Details are in [docs/INSTALL.md](docs/INSTALL.md).
 
 ## How transcript items are created
 

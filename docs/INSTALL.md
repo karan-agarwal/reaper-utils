@@ -51,8 +51,8 @@ Edit `config.json`. Use absolute Windows paths with escaped backslashes for loca
 
 1. Open **Extensions > ReaPack > Import repositories** and add:
    `https://github.com/karan-agarwal/reaper-utils/raw/main/index.xml`
-2. In **Browse packages**, install **outlaw_create_transcript_track.lua**. The package installs all four `outlaw_` actions, Python workers, and `config.example.json`.
-3. Run any `outlaw` action. If `config.json` is missing, choose an existing config to copy or create one by selecting Python, FFmpeg, the `whisper.cpp` executable, and your local model. The config is saved in REAPER's resource `Scripts` folder for future runs.
+2. In **Browse packages**, install **outlaw_create_transcript_track.lua**. The package installs all six `outlaw_` actions, shared Lua helpers, Python workers, and `config.example.json`.
+3. Run a transcription or video-sync `outlaw` action. If `config.json` is missing, choose an existing config to copy or create one by selecting Python, FFmpeg, the `whisper.cpp` executable, and your local model. The config is saved in REAPER's resource `Scripts` folder for future runs. The split actions do not need this config.
 
 ### Manual
 
@@ -63,6 +63,7 @@ Edit `config.json`. Use absolute Windows paths with escaped backslashes for loca
 5. Optionally bind it to a toolbar button or shortcut.
 6. Also load `reaper/outlaw_create_transcript_track_background.lua` and `reaper/outlaw_import_transcript_track.lua` if you want the non-blocking workflow.
 7. Load `reaper/outlaw_sync_videos_to_audio.lua` for the video sync automation.
+8. Load `reaper/outlaw_split_track_at_low_points.lua` and `reaper/outlaw_split_track_using_reference_audio.lua` for audio-aware splitting.
 
 Install the **[js_ReaScriptAPI](https://forum.cockos.com/showthread.php?t=212174)** REAPER extension to use the video-sync action's native multi-file picker.
 
@@ -75,6 +76,17 @@ Install the **[js_ReaScriptAPI](https://forum.cockos.com/showthread.php?t=212174
 5. Once the importer runs, a new `Transcript` track appears below the source track.
 
 The selected item can be trimmed; only the audible selected item region is sent to transcription. The current version requires the take playrate to be `1.0` so transcript timing stays exact.
+
+## Audio-aware track splitting
+
+Select exactly one target track, then run one of these actions:
+
+- **outlaw: Split selected track at low-energy points** analyzes the selected track's audio.
+- **outlaw: Split selected track using reference track audio** asks for a reference track number and analyzes that track instead.
+
+Each run prompts for a comma-separated repeating interval pattern in seconds, defaulting to `4,2` (four seconds, then two seconds, repeating). Decimal intervals are accepted; each must be from 0.1 to 86,400 seconds. The cadence is anchored at the earliest item on the selected target track. Each proposed split is nudged to the lowest 40 ms RMS window across the source track's channels, within 0.5 seconds of its nominal time. The reference-track action uses the chosen reference waveform to determine the same split times, including when applying splits across multiple tracks. A run is limited to 10,000 proposed split points.
+
+Each action asks for a scope flag: enter `0` to split items on the selected target track only (default), or `1` to apply those same project-time split positions to items on every project track. Items are split only where a split position falls inside them; no blank items are created. All edits from one run are grouped into a single undo step. This feature uses REAPER's built-in audio accessor and does not require `config.json`, FFmpeg, or other external tools.
 
 ## Large WAV handling
 
