@@ -64,7 +64,7 @@ Edit `config.json`. Use absolute Windows paths with escaped backslashes for loca
 6. Also load `reaper/outlaw_create_transcript_track_background.lua` and `reaper/outlaw_import_transcript_track.lua` if you want the non-blocking workflow.
 7. Load `reaper/outlaw_sync_videos_to_audio.lua` for the video sync automation.
 
-For the best video-sync experience, install the **[js_ReaScriptAPI](https://forum.cockos.com/showthread.php?t=212174)** REAPER extension. It enables a native multi-file picker dialog so you can select all video files at once. Without it the script falls back to a text prompt.
+Install the **[js_ReaScriptAPI](https://forum.cockos.com/showthread.php?t=212174)** REAPER extension to use the video-sync action's native multi-file picker.
 
 ## 4. Run
 
@@ -178,13 +178,13 @@ REAPER timeline items only show text that fits in the item rectangle. Increase t
 
 Older whisper.cpp builds (v1.9.x) sometimes truncate multi-byte Unicode characters at JSON boundaries, producing invalid UTF-8. The worker handles this automatically with `errors="replace"` — affected characters appear as `\ufffd` in the transcript. Use a newer whisper.cpp build or a larger model to reduce frequency of this issue.
 
-### Video sync: "Reference track items are not contiguous"
+### Video sync reports overlapping reference items
 
-The video sync action requires all items on the reference track to be placed end-to-end with no gaps or overlaps (within 10 ms). Use REAPER's item snap/align tools to close any gaps, or select a different track where items are already joined.
+Gaps are allowed; overlapping WAV items are not. Adjust the overlapping items or choose a different reference track.
 
 ### Video sync: no file picker dialog appears
 
-Install the **[js_ReaScriptAPI](https://forum.cockos.com/showthread.php?t=212174)** REAPER extension for the native multi-file picker. Without it the script shows a text prompt where you can type paths separated by `|` or enter `@C:\path\manifest.txt`.
+Install the **[js_ReaScriptAPI](https://forum.cockos.com/showthread.php?t=212174)** REAPER extension. The video sync action uses its native multi-file picker.
 
 ### Background transcription is not appearing after import
 

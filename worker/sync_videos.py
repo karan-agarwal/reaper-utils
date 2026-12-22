@@ -29,6 +29,7 @@ class ReferenceSegment:
     source_path: Path
     clip_start: float   # D_STARTOFFS: offset into the source file (seconds)
     clip_duration: float  # D_LENGTH: how long the item plays in the project (seconds)
+    project_position_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,7 @@ def read_reference_segments(path: Path) -> list[ReferenceSegment]:
     """Read a tab-separated reference segments file written by the Lua action.
 
     Format (one header line, then one row per REAPER track item):
-        source_path<TAB>clip_start<TAB>clip_duration
+        source_path<TAB>clip_start<TAB>clip_duration<TAB>project_position
 
     Paths are written raw (no escaping needed — Windows paths cannot contain tabs).
     """
@@ -94,30 +95,41 @@ def read_reference_segments(path: Path) -> list[ReferenceSegment]:
         raise ValueError(f"reference segments file is empty: {path}")
 
     expected_header = ["source_path", "clip_start", "clip_duration"]
-    if lines[0].split("\t")[:3] != expected_header:
+    header = lines[0].split("\t")
+    if header not in (expected_header, expected_header + ["project_position"]):
         raise ValueError(
-            f"invalid reference segments header: expected {chr(9).join(expected_header)!r}, got {lines[0]!r}"
+            f"invalid reference segments header: expected {chr(9).join(expected_header)!r} "
+            f"with optional project_position, got {lines[0]!r}"
         )
+    has_project_position = len(header) == 4
 
     segments: list[ReferenceSegment] = []
+    inferred_position = 0.0
     for line in lines[1:]:  # skip header
         if not line.strip():
             continue
         parts = line.split("\t")
-        if len(parts) < 3:
+        if len(parts) != len(header):
             raise ValueError(
-                f"expected 3 tab-separated columns in reference segments file, got {len(parts)}: {line!r}"
+                f"expected {len(header)} tab-separated columns in reference segments file, got {len(parts)}: {line!r}"
             )
         try:
             clip_start = float(parts[1])
             clip_duration = float(parts[2])
+            project_position = float(parts[3]) if has_project_position else inferred_position
         except ValueError as exc:
             raise ValueError(f"non-numeric timing in reference segments file: {line!r}") from exc
         if clip_duration <= 0:
             raise ValueError(f"clip_duration must be positive, got {clip_duration!r}")
         segments.append(
-            ReferenceSegment(source_path=Path(parts[0]), clip_start=clip_start, clip_duration=clip_duration)
+            ReferenceSegment(
+                source_path=Path(parts[0]),
+                clip_start=clip_start,
+                clip_duration=clip_duration,
+                project_position_seconds=project_position,
+            )
         )
+        inferred_position = project_position + clip_duration
 
     if not segments:
         raise ValueError(f"reference segments file has no data rows: {path}")
@@ -133,9 +145,9 @@ def concatenate_reference_audio(
 ) -> Path:
     """Extract and join all reference segments into one mono s16 WAV.
 
-    Single-segment fast path delegates to extract_audio() directly.
-    Multi-segment path extracts each clip to a temp WAV then concatenates
-    using the stdlib wave module — no subprocess or path-escaping involved.
+    A single contiguous segment delegates directly to extract_audio(). Multiple
+    segments are extracted to temp WAVs and joined with silence for project
+    timeline gaps using the stdlib wave module.
     """
     if len(segments) == 1:
         seg = segments[0]
@@ -154,9 +166,24 @@ def concatenate_reference_audio(
             out_wav.setnchannels(1)
             out_wav.setsampwidth(2)
             out_wav.setframerate(sample_rate)
-            for temp_wav in temp_wavs:
+            previous_end: float | None = None
+            for segment, temp_wav in zip(segments, temp_wavs):
+                position = segment.project_position_seconds
+                if position is None:
+                    position = previous_end or 0.0
+                if previous_end is not None:
+                    gap_seconds = position - previous_end
+                    if gap_seconds < -0.01:
+                        raise ValueError("reference segments overlap in project time")
+                    silence_frames = max(0, round(max(0.0, gap_seconds) * sample_rate))
+                    silence = b"\0" * (min(silence_frames, 32768) * 2)
+                    while silence_frames:
+                        frames = min(silence_frames, 32768)
+                        out_wav.writeframesraw(silence[: frames * 2])
+                        silence_frames -= frames
                 with wave.open(str(temp_wav), "rb") as in_wav:
                     out_wav.writeframes(in_wav.readframes(in_wav.getnframes()))
+                previous_end = position + segment.clip_duration
     finally:
         for temp_wav in temp_wavs:
             try:

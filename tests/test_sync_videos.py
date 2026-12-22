@@ -2,6 +2,7 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from unittest.mock import patch
 
 from worker.sync_videos import (
     ReferenceSegment,
@@ -151,6 +152,46 @@ class SyncVideosTests(unittest.TestCase):
         self.assertEqual(segments[1].source_path, Path("C:\\Audio\\b.wav"))
         self.assertAlmostEqual(segments[1].clip_start, 5.0)
         self.assertAlmostEqual(segments[1].clip_duration, 180.0)
+        self.assertAlmostEqual(segments[1].project_position_seconds or 0.0, 120.0)
+
+    def test_read_reference_segments_parses_project_positions(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            tsv = Path(temp_dir) / "segs.tsv"
+            tsv.write_text(
+                "source_path\tclip_start\tclip_duration\tproject_position\n"
+                "C:\\Audio\\a.wav\t0.0\t10.0\t100.0\n"
+                "C:\\Audio\\b.wav\t0.0\t5.0\t115.0\n",
+                encoding="utf-8",
+            )
+            segments = read_reference_segments(tsv)
+
+        self.assertEqual(segments[1].project_position_seconds, 115.0)
+
+    def test_concatenate_reference_audio_preserves_timeline_gaps_as_silence(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            work_dir = Path(temp_dir)
+            output_path = work_dir / "reference.wav"
+            segments = [
+                ReferenceSegment(Path("first.wav"), 0.0, 1.0, 10.0),
+                ReferenceSegment(Path("second.wav"), 0.0, 1.0, 12.5),
+            ]
+
+            def fake_extract(_config, _input_path, output, _sample_rate, *_args):
+                samples = [100, 200, 300, 400] if "0000" in output.name else [500, 600, 700, 800]
+                write_test_wav(output, samples, sample_rate=4)
+                return output
+
+            with patch("worker.sync_videos.extract_audio", side_effect=fake_extract):
+                concatenate_reference_audio({}, segments, output_path, sample_rate=4)
+
+            with wave.open(str(output_path), "rb") as wav_file:
+                samples = list(wav_file.readframes(wav_file.getnframes()))
+
+        decoded_samples = [
+            int.from_bytes(samples[index : index + 2], byteorder="little", signed=True)
+            for index in range(0, len(samples), 2)
+        ]
+        self.assertEqual(decoded_samples, [100, 200, 300, 400, 0, 0, 0, 0, 0, 0, 500, 600, 700, 800])
 
     def test_read_reference_segments_rejects_missing_file(self) -> None:
         with self.assertRaises(FileNotFoundError):

@@ -89,15 +89,15 @@ The background launcher avoids the "stdout pipe stays open" problem that would b
 
 ### Reference track and segments
 
-`outlaw_sync_videos_to_audio.lua` selects a whole track instead of a single item. It collects all WAV items in position order, validates them (WAV source, playrate 1.0, not muted, contiguous within 10 ms), and writes a reference segments TSV:
+`outlaw_sync_videos_to_audio.lua` selects a whole track instead of a single item. It collects all WAV items in position order, validates them (WAV source, playrate 1.0, not muted, non-overlapping), and writes a reference segments TSV including each item's project position:
 
 ```
-source_path<TAB>clip_start<TAB>clip_duration
-C:\Audio\part1.wav<TAB>0.000000<TAB>1800.000000
-C:\Audio\part2.wav<TAB>0.000000<TAB>900.000000
+source_path<TAB>clip_start<TAB>clip_duration<TAB>project_position
+C:\Audio\part1.wav<TAB>0.000000<TAB>1800.000000<TAB>0.000000
+C:\Audio\part2.wav<TAB>0.000000<TAB>900.000000<TAB>1805.000000
 ```
 
-`sync_videos.py` reads this file as `ReferenceSegment` dataclass instances, extracts each clip to a temp WAV at the configured sample rate, then concatenates them into `reference.wav` using Python's stdlib `wave` module (no FFmpeg concat, no path-escaping risk). This produces a single reference audio file spanning the full track timeline.
+`sync_videos.py` reads this file as `ReferenceSegment` dataclass instances, extracts each clip to a temp WAV at the configured sample rate, and concatenates them into `reference.wav` using Python's stdlib `wave` module. It inserts digital silence for project gaps without creating REAPER items, preserving the original timeline for alignment.
 
 ### Timing math
 
@@ -107,11 +107,11 @@ The correlation offset returned by `estimate_sync_offset` is measured from the s
 insert_position = first_item.D_POSITION + offset_seconds
 ```
 
-This is only valid when items are exactly contiguous. The Lua contiguity check enforces this before the worker runs.
+Project positions on each reference segment preserve the timeline, including gaps, when calculating the sync offset.
 
 ### Video file picker
 
-When [js_ReaScriptAPI](https://forum.cockos.com/showthread.php?t=212174) is installed, `JS_Dialog_BrowseForOpenFiles` opens a native multi-file picker. The null-byte-separated result is parsed with an `is_absolute_path` guard that handles both Windows format (`dir\0file1\0file2`) and macOS/Linux SWELL format (full paths per entry). Without js_ReaScriptAPI the script falls back to the original text prompt with `@manifest.txt` support.
+`JS_Dialog_BrowseForOpenFiles` from [js_ReaScriptAPI](https://forum.cockos.com/showthread.php?t=212174) opens one native multi-file picker. The null-byte-separated result is parsed with an `is_absolute_path` guard that handles both Windows format (`dir\0file1\0file2`) and macOS/Linux SWELL format (full paths per entry). js_ReaScriptAPI is required; the action does not fall back to per-file dialogs or a text prompt.
 
 ## Transcript timeline alignment
 

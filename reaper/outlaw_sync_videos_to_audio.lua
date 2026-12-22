@@ -1,8 +1,8 @@
--- Syncs one or more video files to one selected reference WAV item.
+-- Syncs selected video files to the WAV items on one selected reference track.
 --
--- Video paths are entered as a pipe-separated list, or as @C:\path\videos.txt
--- where the manifest contains one video path per line.
+-- Select multiple video files at once using js_ReaScriptAPI.
 -- @description outlaw: Sync video files to reference audio
+-- @version 1.0.3
 
 local SCRIPT_DIR = ({reaper.get_action_context()})[2]:match("^(.*[\\/])")
 local REPO_DIR = SCRIPT_DIR:match("^(.*[\\/])[^\\/]+[\\/]$") or SCRIPT_DIR
@@ -110,13 +110,13 @@ local function selected_reference_track()
   -- Sort by project position (REAPER returns items in track order, but be safe).
   table.sort(items, function(a, b) return a.position < b.position end)
 
-  -- Validate contiguity: each item must start within 10ms of the previous item's end.
-  local contiguity_epsilon = 0.01
+  -- Preserve timeline gaps as silence; overlapping reference items remain invalid.
+  local overlap_epsilon = 0.01
   for i = 2, #items do
     local expected = items[i - 1].position + items[i - 1].duration
-    if math.abs(items[i].position - expected) > contiguity_epsilon then
+    if items[i].position < expected - overlap_epsilon then
       return nil, string.format(
-        "Reference track items are not contiguous.\nItem %d starts at %.3fs but item %d ends at %.3fs (gap/overlap of %.3fs).\nEnsure all items are joined end-to-end with no gaps.",
+        "Reference track items overlap.\nItem %d starts at %.3fs but item %d ends at %.3fs (overlap of %.3fs).\nMove the items so they do not overlap.",
         i, items[i].position, i - 1, expected, items[i].position - expected
       )
     end
@@ -136,10 +136,10 @@ local function write_reference_segments(output_dir, source)
   if not file then
     return nil, "Could not write reference segments file: " .. path
   end
-  file:write("source_path\tclip_start\tclip_duration\n")
+  file:write("source_path\tclip_start\tclip_duration\tproject_position\n")
   for _, seg in ipairs(source.items) do
-    file:write(string.format("%s\t%.6f\t%.6f\n",
-      seg.source_path, seg.start_offset, seg.duration))
+    file:write(string.format("%s\t%.6f\t%.6f\t%.6f\n",
+      seg.source_path, seg.start_offset, seg.duration, seg.position))
   end
   file:close()
   return path
@@ -174,26 +174,6 @@ local function make_output_dir()
   local output_dir = resource_path .. sep .. "reaper-offline-transcript"
   reaper.RecursiveCreateDirectory(output_dir, 0)
   return output_dir
-end
-
-local function trim(value)
-  return tostring(value):match("^%s*(.-)%s*$")
-end
-
-local function strip_quotes(value)
-  return trim(value):gsub('^"', ""):gsub('"$', "")
-end
-
-local function split_video_input(value)
-  local videos = {}
-  for path in tostring(value):gmatch("[^|]+") do
-    local cleaned = strip_quotes(path)
-    if cleaned ~= "" then
-      table.insert(videos, cleaned)
-    end
-  end
-
-  return videos
 end
 
 local function split_null_separated(str)
@@ -242,61 +222,20 @@ end
 local function collect_videos_manifest(output_dir)
   local sep = package.config:sub(1, 1)
   local manifest_path = output_dir .. sep .. "video_sync_inputs.txt"
-  local videos = {}
+  if not reaper.APIExists("JS_Dialog_BrowseForOpenFiles") then
+    return nil, "Install the js_ReaScriptAPI extension to select multiple video files at once."
+  end
 
-  if reaper.APIExists("JS_Dialog_BrowseForOpenFiles") then
-    -- Multi-file picker via js_ReaScriptAPI (preferred).
-    local filter = "Video Files\0*.mp4;*.mov;*.mkv;*.avi;*.m4v;*.webm\0All Files\0*.*\0"
-    local ok, file_names = reaper.JS_Dialog_BrowseForOpenFiles(
-      "Select Video Files to Sync", "", "", filter, true)
-    if ok ~= 1 or not file_names or file_names == "" then
-      return nil, "Video selection was cancelled."
-    end
-    videos = parse_picker_result(file_names)
-    if #videos == 0 then
-      return nil, "No video files were selected."
-    end
-  else
-    -- Fallback: single-file picker loop (no js_ReaScriptAPI needed).
-    -- Also accepts @manifest.txt or pipe-separated paths for power users.
-    local ok, input = reaper.GetUserInputs(
-      "Sync Videos to Audio", 1,
-      "Video paths separated by |, @manifest.txt, or leave empty to pick one by one",
-      ""
-    )
-    if not ok then return nil, "Video selection was cancelled." end
-    input = trim(input)
+  local filter = "Video Files\0*.mp4;*.mov;*.mkv;*.avi;*.m4v;*.webm\0All Files\0*.*\0"
+  local ok, file_names = reaper.JS_Dialog_BrowseForOpenFiles(
+    "Select Video Files to Sync", "", "", filter, true)
+  if ok ~= 1 or not file_names or file_names == "" then
+    return nil, "Video selection was cancelled."
+  end
 
-    if input:sub(1, 1) == "@" then
-      local mpath = strip_quotes(input:sub(2))
-      if not read_file(mpath) then
-        return nil, "Video manifest could not be read: " .. mpath
-      end
-      return mpath
-    end
-
-    if input ~= "" then
-      local vs = split_video_input(input)
-      if #vs == 0 then return nil, "No video files were provided." end
-      videos = vs
-    else
-      local last_path = ""
-      while true do
-        local title = #videos == 0
-          and "Select First Video (Cancel to abort)"
-          or string.format("Select Video %d (Cancel when done)", #videos + 1)
-        local pick_ok, path = reaper.GetUserFileNameForRead(last_path, title, "")
-        if not pick_ok then break end
-        path = trim(path)
-        if path ~= "" then
-          table.insert(videos, path)
-          last_path = path
-        end
-      end
-      if #videos == 0 then
-        return nil, "Video selection was cancelled."
-      end
-    end
+  local videos = parse_picker_result(file_names)
+  if #videos == 0 then
+    return nil, "No video files were selected."
   end
 
   local content = table.concat(videos, "\n") .. "\n"
@@ -522,8 +461,19 @@ local function main()
   reaper.Undo_BeginBlock()
   reaper.PreventUIRefresh(1)
 
-  local synced_track = create_track_below(source.track, 0, "Synced Videos")
-  local manual_track = create_track_below(source.track, 1, "Manual Sync Videos")
+  local has_synced = false
+  local has_manual = false
+  for _, result in ipairs(results) do
+    if result.status == "synced" then
+      has_synced = true
+    else
+      has_manual = true
+    end
+  end
+
+  local synced_track = has_synced and create_track_below(source.track, 0, "Synced Videos") or nil
+  local manual_offset = has_synced and 1 or 0
+  local manual_track = has_manual and create_track_below(source.track, manual_offset, "Manual Sync Videos") or nil
 
   local synced_count = 0
   local manual_count = 0

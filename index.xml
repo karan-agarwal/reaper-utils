@@ -2,10 +2,11 @@
 <index version="1" name="reaper-utils">
   <category name="reaper">
     <reapack name="outlaw_create_transcript_track.lua" type="script" desc="outlaw: Offline transcript and video-sync actions for REAPER">
-      <version name="1.0.2" author="Karan Agarwal" time="2026-10-30T05:44:00Z">
+      <version name="1.0.3" author="Karan Agarwal" time="2026-12-22T11:10:00Z">
         <changelog><![CDATA[
-- Added first-run config setup: choose an existing config or create one by selecting Python, FFmpeg, whisper.cpp, and a local model.
-- The generated config is saved in REAPER's Scripts folder and reused on later runs.
+- Video sync now opens one multi-file picker; js_ReaScriptAPI is required.
+- Gaps between reference WAV items are treated as silence during alignment.
+- Synced and manual results remain on separate tracks; unused empty tracks are no longer created.
 ]]></changelog>
         <source main="main">https://github.com/karan-agarwal/reaper-utils/raw/main/reaper/outlaw_create_transcript_track.lua</source>
         <source main="main" file="outlaw_create_transcript_track_background.lua">https://github.com/karan-agarwal/reaper-utils/raw/main/reaper/outlaw_create_transcript_track_background.lua</source>

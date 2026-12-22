@@ -4,29 +4,21 @@
 
 The workflow is fully offline:
 
-1. Select the reference audio track in REAPER (click the track header). All contiguous WAV items on the track are used as the reference — items must be joined end-to-end with no gaps.
+1. Select the reference audio track in REAPER (click the track header). WAV items on the track are used as the reference; gaps between items are treated as silence.
 2. Run the `outlaw_sync_videos_to_audio.lua` ReaScript action.
-3. **Pick video files:**
-   - **With [js_ReaScriptAPI](https://forum.cockos.com/showthread.php?t=212174) installed:** A multi-file picker dialog opens — select all video files at once using Ctrl+click or Shift+click.
-   - **Without js_ReaScriptAPI:** A text prompt appears. Enter video paths separated by `|`, or enter `@C:\path\videos.txt` to use a manifest file with one video path per line. Leave blank and press OK to pick files one at a time.
+3. Use the single multi-select dialog to choose all video files. This requires [js_ReaScriptAPI](https://forum.cockos.com/showthread.php?t=212174); install it if the picker is unavailable.
 4. The Python worker extracts low-rate mono audio using local FFmpeg.
-5. It matches each video audio stream against the reference using energy/onset cross-correlation.
-6. REAPER creates two fresh tracks:
+5. It matches each video audio stream against the reference using energy/onset cross-correlation, preserving timeline gaps as silence.
+6. REAPER creates tracks for the result categories present (one or both):
    - `Synced Videos`
    - `Manual Sync Videos`
 7. Every input video is inserted exactly once.
-
-## Multi-directory or large batches (without js_ReaScriptAPI)
-
-Use the `@manifest.txt` form for many files or videos spread across multiple directories. REAPER's text prompt has limited space and can truncate a long pipe-separated list. Create a plain text file with one video path per line and enter `@C:\path\to\manifest.txt`.
 
 ## Reference track requirements
 
 - All items on the track must be WAV files with take playrate 1.0.
 - Items must not be muted.
-- Items must be contiguous — each item must start within 10 ms of the previous item's end. A clear error is shown if gaps or overlaps are detected.
-
-## Track behavior
+- Gaps between items are allowed and count as silence in the reference. Overlapping items are rejected.
 
 ## Track behavior
 
@@ -34,7 +26,7 @@ Videos with confidence above `min_sync_confidence` are placed on `Synced Videos`
 
 Low-confidence or failed matches are placed on `Manual Sync Videos`. If a best-guess offset exists, the item is placed at that best guess. If no usable match exists, the item is staged near the reference start for manual sync.
 
-Each inserted item receives notes with status, confidence, offset, and reason.
+Each inserted item receives notes with status, confidence, offset, and reason. Only tracks that have matching results are created; synced and manual results remain on their respective tracks.
 
 ## Large files and peak analysis
 

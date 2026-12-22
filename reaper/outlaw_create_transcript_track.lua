@@ -4,9 +4,12 @@
 -- Python worker configured in config.json for each selected item, then creates
 -- empty transcript items on a single fresh track below the first source track.
 -- @description outlaw: Create transcript items from selected WAV media
--- @version 1.0.2
+-- @version 1.0.3
 -- @author Karan Agarwal
 -- @about Offline transcript and video-sync actions for REAPER.
+-- @changelog
+--   Video sync now uses one multi-file picker, treats reference gaps as silence,
+--   and creates only tracks that contain matching result categories.
 -- @metapackage
 -- @provides
 --   [main] .

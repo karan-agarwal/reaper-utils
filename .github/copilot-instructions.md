@@ -26,16 +26,17 @@ The repo has two main automations:
    - REAPER result: a fresh `Transcript` track with empty text items aligned to speech.
 
 2. `reaper/outlaw_sync_videos_to_audio.lua` + `worker/sync_videos.py`
-   - Input: exactly one selected WAV reference item plus video paths or an `@manifest.txt`.
+   - Input: one selected reference track containing WAV items plus multiple videos selected in the js_ReaScriptAPI file picker.
    - Worker: extracts low-rate mono audio with FFmpeg and aligns video audio to the reference using energy/onset correlation.
    - Output: `video_sync_results.json` and `video_sync_results.tsv`.
-   - REAPER result: fresh `Synced Videos` and `Manual Sync Videos` tracks. Every input video must be represented exactly once, using a placeholder item if REAPER cannot insert the media file.
+   - Gaps between reference items are represented as silence; overlapping reference items are rejected.
+   - REAPER result: separate `Synced Videos` and `Manual Sync Videos` tracks are created only when their category has results. Every input video must be represented exactly once, using a placeholder item if REAPER cannot insert the media file.
 
 Lua reads TSV instead of JSON because REAPER's embedded Lua environment does not include a standard JSON parser. Keep TSV formats stable and update both Lua parsing and Python output together.
 
 ## REAPER Lua conventions
 
-- ReaScripts validate that exactly one reference WAV item is selected.
+- Transcript actions require selected WAV media items; video sync requires exactly one selected reference track.
 - Take playrate must remain `1.0` unless alignment math is explicitly updated.
 - Use `D_STARTOFFS`, `D_LENGTH`, and `D_POSITION` to map selected item audio time to project time.
 - Use `reaper.ExecProcess(command, 0)` for blocking worker execution. Its return is a string beginning with the exit code; parse it before checking success.
@@ -75,7 +76,7 @@ reaper.Undo_EndBlock("...", -1)
 
 ## Video sync behavior
 
-- Use the selected WAV item as the reference audio region. Trimmed references are supported via `D_STARTOFFS` and `D_LENGTH`.
+- Use the selected track's WAV items as the reference audio; gaps are silence. Trimmed items are supported via `D_STARTOFFS`, `D_LENGTH`, and `D_POSITION`.
 - Video sync must support:
   - videos shorter than the reference,
   - videos longer than the reference,
